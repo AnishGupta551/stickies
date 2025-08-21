@@ -1,0 +1,260 @@
+/* Root palette (dark, minimal) */
+:root {
+    --sn-bg: #eaf6ff;       /* main background */
+    --sn-elev: #d6ecff;     /* note surface */
+    --sn-text: #1a1a1a;     /* main text */
+    --sn-muted: #5c6b73;    /* placeholder / subtle text */
+    --sn-accent: #3a7bd5;   /* highlights / hover */
+    --sn-border: #b6d4f9;   /* borders */
+    --sn-danger: #ff6b6b;   /* delete button */
+    --sn-toast-bg: #ffffff;      /* light toast background */
+    --sn-toast-text: #1a1a1a;    /* dark text */
+    --sn-toast-border: #c8daff;  /* subtle blue border */
+    --sn-shadow: 0 6px 16px rgba(0,0,0,0.25), 0 2px 4px rgba(0,0,0,0.2);
+  }
+  
+  
+  .sn-hidden { display: none !important; }
+  
+  /* Floating “Note +” button */
+.sn-add-btn {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 2147483646;
+  background: var(--sn-elev);   /* 👈 same as sticky */
+  color: var(--sn-text);        /* matches sticky text */
+  border: 1px solid var(--sn-border);
+  border-radius: 999px;
+  padding: 10px 14px;
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+  font-size: 14px;
+  cursor: pointer;
+  box-shadow: var(--sn-shadow);
+  transition: transform 0.08s ease, background 0.2s, border-color 0.2s;
+}
+
+.sn-add-btn:hover {
+  transform: translateY(-1px);
+  background: var(--sn-accent);  /* 👈 hover accent (dark blue) */
+  border-color: var(--sn-accent);
+  color: #fff;                   /* white text on hover */
+}
+  
+  
+  /* Note container */
+  .sn-note {
+    position: fixed;
+    top: 96px;
+    left: 96px;
+    width: 320px;
+    max-width: min(90vw, 560px);
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--sn-elev);
+    color: var(--sn-text);
+    border: 1px solid var(--sn-border);
+    border-radius: 14px;
+    box-shadow: var(--sn-shadow);
+    z-index: 2147483645;
+    overflow: visible;
+  }
+  
+  /* Header (drag handle) */
+  .sn-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 10px 8px;
+    background: linear-gradient(180deg, rgba(255,255,255,0.02), transparent);
+    border-bottom: 1px solid var(--sn-border);
+    cursor: move; /* drag handle */
+  }
+  
+  /* Title input */
+  .sn-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    background: transparent;
+    color: var(--sn-text);
+    outline: none;
+    border: none;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  
+  /* Header buttons cluster */
+  .sn-head-btns {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  
+  .sn-icon-btn {
+    background: #f7fbff;
+    border: 1px solid var(--sn-border);
+    color: #2f4f6f;
+    border-radius: 8px;
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s, border-color 0.2s, transform 0.08s ease;
+  }
+  .sn-icon-btn:hover {
+    background: #dbefff;        /* soft hover */
+    border-color: var(--sn-accent);
+    color: var(--sn-accent);
+    transform: translateY(-1px);
+  }
+  .sn-icon-danger:hover {
+    background: #ffe6e6;
+    border-color: #ff6b6b;
+    color: #d60000;
+  }
+  
+  
+  /* Toolbar (formatting) */
+  .sn-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--sn-border);
+    background: var(--sn-bg);
+    overflow: visible;
+  }
+  
+  .sn-select, .sn-small-btn {
+    background: #f7fbff;
+    color: #2f4f6f;
+    border: 1px solid var(--sn-border);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s, transform 0.08s ease;
+  }
+  .sn-select:hover, .sn-small-btn:hover {
+    background: #dbefff;
+    border-color: var(--sn-accent);
+    color: var(--sn-accent);
+    transform: translateY(-1px);
+  }
+  
+  
+  .sn-sep { flex: 1 1 auto; }
+  
+  /* Content area */
+  .sn-content {
+    background: var(--sn-elev);
+    color: var(--sn-text);
+    padding: 12px;
+    outline: none;
+    border: none;
+    overflow: auto;
+    max-height: 52vh;
+    font-size: 14px;
+    line-height: 1.2;
+  }
+
+  /* Fix bullet alignment inside notes */
+.sn-content ul,
+.sn-content ol {
+  padding-left: 1.2em;   /* default browser padding is much bigger */
+  margin-left: 0;        /* remove extra margin */
+}
+
+.sn-content li {
+  margin: 2px 0;         /* tighter spacing between list items */
+}
+
+  .sn-content:empty:before {
+    content: "Write your note…";
+    color: var(--sn-muted);
+  }
+  
+  /* Toast */
+  .sn-toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    background: var(--sn-toast-bg);
+    color: var(--sn-toast-text);
+    border: 1px solid var(--sn-toast-border);
+    padding: 10px 14px;
+    border-radius: 10px;
+    box-shadow: 0 8px 18px rgba(0,0,0,0.15), 0 2px 4px rgba(0,0,0,0.12);
+    z-index: 2147483647;
+    font-size: 13px;
+  }
+  
+  
+  /* Minimized state */
+  .sn-note.minimized .sn-toolbar,
+  .sn-note.minimized .sn-content {
+    display: none;
+  }
+
+.sn-help-btn {
+  position: fixed;
+  bottom: 65px; /* stacked above Note+ */
+  right: 20px;
+  z-index: 2147483646;
+  background: #93c5fd;  /* your light blue */
+  color: #0f172a;
+  font-weight: bold;
+  border: none;
+  border-radius: 20px;
+  padding: 4px 10px;
+  cursor: pointer;
+  box-shadow: 0 2px 5px #0003;
+}
+
+.sn-help-box {
+  position: fixed;
+  bottom: 140px;
+  right: 20px;
+  width: 250px;
+  background: #f0f9ff;
+  color: #0f172a;
+  font-size: 12px;
+  border: 1px solid #93c5fd;
+  border-radius: 10px;
+  padding: 12px;
+  z-index: 2147483647;
+  box-shadow: 0 3px 10px rgba(0,0,0,0.15);
+}
+
+/* Bullet styles by nesting level */
+.sn-content ul {
+  list-style-type: disc;
+  padding-left: 1.2em;
+  margin-left: 0;
+}
+
+.sn-content ul ul {
+  list-style-type: circle;
+  padding-left: 1.2em;
+}
+
+.sn-content ul ul ul {
+  list-style-type: square;
+  padding-left: 1.2em;
+}
+
+.sn-content ul ul ul ul {
+  list-style-type: disc;
+}
+
+.sn-content ul ul ul ul ul {
+  list-style-type: circle;
+}
+
+.sn-content li {
+  margin: 2px 0;
+}

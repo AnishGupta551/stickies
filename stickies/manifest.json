@@ -1,0 +1,23 @@
+{
+    "manifest_version": 3,
+    "name": "Sticky Notes — Clean Dark Mode",
+    "version": "1.0.0",
+    "description": "Create dark, minimal sticky notes on any page. Drag, minimize, delete, persist per-URL. Send notes to Notion.",
+    "permissions": ["storage"],
+    "host_permissions": ["<all_urls>", "https://api.notion.com/*"],
+    "icons": {},
+    "options_page": "options.html",
+    "background": {
+      "service_worker": "background.js",
+      "type": "module"
+    },
+    "content_scripts": [
+      {
+        "matches": ["<all_urls>"],
+        "css": ["styles.css"],
+        "js": ["content.js"],
+        "run_at": "document_idle"
+      }
+    ]
+  }
+  
