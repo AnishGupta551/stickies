@@ -21,14 +21,10 @@
     helpBox.className = "sn-help-box sn-hidden";
     helpBox.innerHTML = `
       <strong>How to Set Up Notion Integration</strong><br>
-      1. Access the extension in chrome://extensions/ and click "Get more details.<br>
-      2. Click on "Extension Options".<br>
-      3. Create a new page of type Database in Notion.<br>
-      4. Copy and paste your Notion database ID into the "Extension Options" wwebpage.<br> 
-      5. Visit https://www.notion.so/profile/integrations and create an integration. <br>
-      6. Ensure the integration has access to your database.<br>
-      7. Copy and paste your Notion database ID into the "Extension Options" wwebpage.<br>
-      8. Click "Save" and refresh the browser.
+      1. Open <code>chrome://extensions</code>, click your extension's <em>Details</em>.<br>
+      2. Click <em>Extension Options</em> and paste your Notion token and database ID.<br>
+      3. In Notion, share the database with your integration (from the database's Share menu).<br>
+      4. Click <em>Save</em> in Options, then refresh this page.<br>
       Your notes will be saved to that database when you click the ⤴︎ button.
     `;
     document.documentElement.appendChild(helpBox);
@@ -130,22 +126,27 @@
     const headBtns = document.createElement("div");
     headBtns.className = "sn-head-btns";
 
-    const btnMin = iconBtn("_ ", "Minimize / Expand", () => toggleMin(note, el, header));
+    const btnMin = iconBtn("_ ", "Minimize / Expand", () => toggleMin(note, el, header));
 
+    // --- Send to Notion button (fixed, includes noteId) ---
     const btnSend = iconBtn("⤴︎", "Send to Notion", () => {
       showToast("Sending to Notion...");
       const payload = buildNotionPayload(note);
-      chrome.runtime.sendMessage({ type: "SEND_TO_NOTION", payload }, (resp) => {
-        if (chrome.runtime.lastError) {
-          showToast("Notion error: " + chrome.runtime.lastError.message);
-        } else if (resp?.ok) {
-          showToast("Saved to Notion ✓");
-        } else {
-          showToast("Notion failed");
+      chrome.runtime.sendMessage(
+        { type: "SEND_TO_NOTION", payload: { ...payload, noteId: note.id } },
+        (resp) => {
+          if (chrome.runtime.lastError) {
+            showToast("Notion error: " + chrome.runtime.lastError.message);
+          } else if (resp?.ok) {
+            showToast("Saved to Notion ✓");
+          } else {
+            showToast("Notion failed");
+          }
         }
-      });
+      );
     });
 
+    // --- Close (delete) button ---
     const btnClose = iconBtn("✕", "Delete note", () => {
       el.remove();
       notes = notes.filter((x) => x.id !== note.id);
@@ -290,66 +291,72 @@
   }
 
   function buildNotionPayload(note) {
-  const title = note.title?.trim() || "Untitled";
-  const url = location.href;
-  const root = document.createElement("div");
-  root.innerHTML = String(note.html || "");
+    const title = note.title?.trim() || "Untitled";
+    const url = location.href;
+    const root = document.createElement("div");
+    root.innerHTML = String(note.html || "");
 
-  const lines = [];
+    const lines = [];
 
-  // Push each visible line separately (handles <br> too via innerText)
-  const pushLines = (text) => {
-    text.replace(/\u00A0/g, " ")              // nbsp -> space
+    // Push each visible line separately (handles <br> too via innerText)
+    const pushLines = (text) => {
+      text
+        .replace(/\u00A0/g, " ") // nbsp -> space
         .split(/\r?\n+/)
-        .map(s => s.trim())
+        .map((s) => s.trim())
         .filter(Boolean)
-        .forEach(s => lines.push(s));
-  };
+        .forEach((s) => lines.push(s));
+    };
 
-  // Get the LI's main text without its nested lists
-  const liMainText = (li) => {
-    const clone = li.cloneNode(true);
-    clone.querySelectorAll("ul,ol").forEach(n => n.remove());
-    return clone.textContent.replace(/\s+/g, " ").trim();
-  };
+    // Get the LI's main text without its nested lists
+    const liMainText = (li) => {
+      const clone = li.cloneNode(true);
+      clone.querySelectorAll("ul,ol").forEach((n) => n.remove());
+      return clone.textContent.replace(/\s+/g, " ").trim();
+    };
 
-  // Walk the DOM and collect lines
-  const walk = (node) => {
-    if (!node) return;
+    // Walk the DOM and collect lines
+    const walk = (node) => {
+      if (!node) return;
 
-    // Lists: each <li> becomes a bullet line; then recurse into any nested lists
-    if (node.nodeType === Node.ELEMENT_NODE && (node.tagName === "UL" || node.tagName === "OL")) {
-      node.querySelectorAll(":scope > li").forEach((li) => {
-        const main = liMainText(li);
-        if (main) lines.push("• " + main);          // your background.js turns "• " into bullets
-        li.querySelectorAll(":scope > ul, :scope > ol").forEach(walk);  // nested lists
-      });
-      return;
-    }
+      // Lists: each <li> becomes a bullet line; then recurse into any nested lists
+      if (
+        node.nodeType === Node.ELEMENT_NODE &&
+        (node.tagName === "UL" || node.tagName === "OL")
+      ) {
+        node.querySelectorAll(":scope > li").forEach((li) => {
+          const main = liMainText(li);
+          if (main) lines.push("• " + main); // background.js turns "• " into bullets
+          li.querySelectorAll(":scope > ul, :scope > ol").forEach(walk); // nested lists
+        });
+        return;
+      }
 
-    // For block-ish elements, walk children so we don't glue text + lists together
-    if (node.nodeType === Node.ELEMENT_NODE &&
-        /^(DIV|P|SECTION|ARTICLE|H1|H2|H3|H4|H5|H6)$/i.test(node.tagName)) {
-      node.childNodes.forEach(walk);
-      return;
-    }
+      // For block-ish elements, walk children so we don't glue text + lists together
+      if (
+        node.nodeType === Node.ELEMENT_NODE &&
+        /^(DIV|P|SECTION|ARTICLE|H1|H2|H3|H4|H5|H6)$/i.test(node.tagName)
+      ) {
+        node.childNodes.forEach(walk);
+        return;
+      }
 
-    // Text nodes: split on visual line breaks
-    if (node.nodeType === Node.TEXT_NODE) {
-      const txt = node.textContent || "";
-      if (txt.trim()) pushLines(txt);
-      return;
-    }
+      // Text nodes: split on visual line breaks
+      if (node.nodeType === Node.TEXT_NODE) {
+        const txt = node.textContent || "";
+        if (txt.trim()) pushLines(txt);
+        return;
+      }
 
-    // Any other element: fall back to its innerText split (covers <br> inside spans, etc.)
-    if (node.nodeType === Node.ELEMENT_NODE) {
-      const txt = node.innerText || "";
-      if (txt.trim()) pushLines(txt);
-    }
-  };
+      // Any other element: fall back to its innerText split (covers <br> inside spans, etc.)
+      if (node.nodeType === Node.ELEMENT_NODE) {
+        const txt = node.innerText || "";
+        if (txt.trim()) pushLines(txt);
+      }
+    };
 
-  root.childNodes.forEach(walk);
+    root.childNodes.forEach(walk);
 
-  return { title, url, lines };
-}
+    return { title, url, lines };
+  }
 })();
