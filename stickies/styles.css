@@ -164,8 +164,12 @@
   /* Fix bullet alignment inside notes */
 .sn-content ul,
 .sn-content ol {
-  padding-left: 1.2em;   /* default browser padding is much bigger */
-  margin-left: 0;        /* remove extra margin */
+  margin-left: 1.5em;   /* pushes list away from edge */
+  padding-left: 0;      /* prevent double padding */
+}
+
+.sn-content li {
+  margin: 4px 0;
 }
 
 .sn-content li {
