@@ -2,6 +2,21 @@
 
 const NOTION_VER = "2022-06-28"; // stable Notion API version
 
+// Map noteId -> notion pageId so re-sends update instead of creating new rows
+const MAP_KEY = "snx_notion_map";
+
+function getNotePageMap() {
+  return new Promise((resolve) => {
+    chrome.storage.local.get([MAP_KEY], (d) => resolve(d[MAP_KEY] || {}));
+  });
+}
+
+function setNotePageMap(map) {
+  return new Promise((resolve) => {
+    chrome.storage.local.set({ [MAP_KEY]: map }, resolve);
+  });
+}
+
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === "SEND_TO_NOTION") {
     (async () => {
@@ -12,8 +27,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           return;
         }
         const { token, databaseId } = cfg;
-        const ok = await createNotionPageSmart(token, databaseId, msg.payload);
-        sendResponse({ ok });
+
+        // Upsert: update if we have a prior pageId for this noteId; otherwise create and remember it
+        const result = await upsertNotionPage(token, databaseId, msg.payload);
+        sendResponse({ ok: true, pageId: result.pageId });
       } catch (e) {
         sendResponse({ ok: false, error: e?.message || String(e) });
       }
@@ -33,6 +50,22 @@ function getNotionConfig() {
   });
 }
 
+async function upsertNotionPage(token, databaseId, payload) {
+  const map = await getNotePageMap();
+  const existingPageId = map[payload.noteId];
+
+  if (existingPageId) {
+    await updateNotionPageSmart(token, databaseId, existingPageId, payload);
+    return { pageId: existingPageId };
+  } else {
+    const created = await createNotionPageSmart(token, databaseId, payload);
+    map[payload.noteId] = created.id;
+    await setNotePageMap(map);
+    return { pageId: created.id };
+  }
+}
+
+// CREATE — returns created page object (includes .id)
 async function createNotionPageSmart(token, databaseId, payload) {
   // Get DB schema so we can map properties robustly
   const db = await notionFetch(token, `/v1/databases/${databaseId}`, { method: "GET" });
@@ -43,18 +76,17 @@ async function createNotionPageSmart(token, databaseId, payload) {
   if (!titleKey) throw new Error("No title property in the target Notion database.");
 
   // Optional URL property named "URL" (case-insensitive, must be url type)
-  const urlKey = Object.keys(props).find(
-    (k) => props[k]?.type === "url" && k.toLowerCase() === "url"
-  ) || null;
+  const urlKey =
+    Object.keys(props).find((k) => props[k]?.type === "url" && k.toLowerCase() === "url") || null;
 
   // Optional rich_text properties: "Content" and/or "Text" (case-insensitive)
-  const contentKey = Object.keys(props).find(
-    (k) => props[k]?.type === "rich_text" && k.toLowerCase() === "content"
-  ) || null;
+  const contentKey =
+    Object.keys(props).find((k) => props[k]?.type === "rich_text" && k.toLowerCase() === "content") ||
+    null;
 
-  const textKey = Object.keys(props).find(
-    (k) => props[k]?.type === "rich_text" && k.toLowerCase() === "text"
-  ) || null;
+  const textKey =
+    Object.keys(props).find((k) => props[k]?.type === "rich_text" && k.toLowerCase() === "text") ||
+    null;
 
   const body = {
     parent: { database_id: databaseId },
@@ -101,13 +133,81 @@ async function createNotionPageSmart(token, databaseId, payload) {
     });
   }
 
-  await notionFetch(token, "/v1/pages", {
+  const created = await notionFetch(token, "/v1/pages", {
     method: "POST",
     body: JSON.stringify(body)
   });
-  return true;
+  return created;
 }
 
+// UPDATE — overrides title/url/properties and replaces children blocks if needed
+async function updateNotionPageSmart(token, databaseId, pageId, payload) {
+  // Re-read DB to map properties just like in create
+  const db = await notionFetch(token, `/v1/databases/${databaseId}`, { method: "GET" });
+  const props = db.properties || {};
+
+  const titleKey = Object.keys(props).find((k) => props[k]?.type === "title");
+  if (!titleKey) throw new Error("No title property in the target Notion database.");
+
+  const urlKey =
+    Object.keys(props).find((k) => props[k]?.type === "url" && k.toLowerCase() === "url") || null;
+
+  const contentKey =
+    Object.keys(props).find((k) => props[k]?.type === "rich_text" && k.toLowerCase() === "content") ||
+    null;
+
+  const textKey =
+    Object.keys(props).find((k) => props[k]?.type === "rich_text" && k.toLowerCase() === "text") ||
+    null;
+
+  const contentText = (payload.lines || []).join("\n").trim();
+
+  // 1) Update page properties
+  const newProps = {
+    [titleKey]: { title: [{ type: "text", text: { content: payload.title } }] }
+  };
+  if (urlKey) newProps[urlKey] = { url: payload.url };
+  if (contentKey) newProps[contentKey] = { rich_text: [{ type: "text", text: { content: contentText } }] };
+  if (textKey) newProps[textKey] = { rich_text: [{ type: "text", text: { content: contentText } }] };
+
+  await notionFetch(token, `/v1/pages/${pageId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ properties: newProps })
+  });
+
+  // 2) If there's NO rich_text column to hold the content, replace the page's children blocks
+  if (!contentKey && !textKey) {
+    // a) delete (archive) existing children blocks
+    const existing = await notionFetch(token, `/v1/blocks/${pageId}/children`, { method: "GET" });
+    for (const block of existing.results || []) {
+      await notionFetch(token, `/v1/blocks/${block.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ archived: true })
+      });
+    }
+
+    // b) add new children from lines
+    const children = [];
+    (payload.lines || []).forEach((line) => {
+      if (!line) {
+        children.push(paragraph(" "));
+      } else if (/^\s*[•\-]\s+/.test(line)) {
+        children.push(bullet(line.replace(/^\s*[•\-]\s+/, "")));
+      } else {
+        children.push(paragraph(line));
+      }
+    });
+
+    if (children.length) {
+      await notionFetch(token, `/v1/blocks/${pageId}/children`, {
+        method: "PATCH",
+        body: JSON.stringify({ children })
+      });
+    }
+  }
+}
+
+// Helpers for building blocks
 function paragraph(text) {
   return {
     object: "block",
